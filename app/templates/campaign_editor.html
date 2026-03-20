@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+{% block title %}{% if campaign %}Edit{% else %}New{% endif %} Campaign — LI Auto{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>{% if campaign %}Edit campaign{% else %}New campaign{% endif %}</h1>
+        <p class="subtitle">Build your automation sequence step by step</p>
+    </div>
+</div>
+
+<form method="POST" action="{% if campaign %}{{ url_for('campaigns.update', campaign_id=campaign.id) }}{% else %}{{ url_for('campaigns.create') }}{% endif %}" id="campaignForm">
+
+    <!-- Basic info -->
+    <div class="card mb-lg">
+        <div class="form-row">
+            <div class="form-group">
+                <label class="form-label">Campaign name</label>
+                <input type="text" name="name" class="form-input" required placeholder="e.g. SaaS founders outreach" value="{{ campaign.name if campaign else '' }}">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Prospect list</label>
+                <select name="list_id" class="form-select">
+                    <option value="">Select a list...</option>
+                    {% for l in lists %}
+                    <option value="{{ l.id }}" {% if campaign and campaign.list_id == l.id %}selected{% endif %}>
+                        {{ l.name }} ({{ l.count }} prospects)
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pipeline builder -->
+    <div class="card-header mb-md">
+        <span class="card-title">Sequence pipeline</span>
+    </div>
+
+    <div class="pipeline-builder" id="pipelineBuilder">
+        <div id="stepsContainer">
+            <!-- Existing steps -->
+            {% if campaign %}
+                {% for step in campaign.steps.all() %}
+                <div class="pipeline-step-wrap" data-index="{{ loop.index0 }}">
+                    {% if not loop.first %}
+                    <div class="pipeline-connector"><span class="connector-arrow"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg></span></div>
+                    {% endif %}
+                    <div class="pipeline-step">
+                        <div class="step-icon {{ step.type }}">
+                            {% if step.type == 'visit' %}
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                            {% elif step.type == 'connect' %}
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+                            {% elif step.type == 'message' %}
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                            {% elif step.type == 'wait' %}
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                            {% endif %}
+                        </div>
+                        <div class="step-content">
+                            <div class="step-name">{{ step.label }}</div>
+                            {% if step.template %}<div class="step-detail">Template: {{ step.template.name }}</div>{% endif %}
+                        </div>
+                        <input type="hidden" name="step_{{ loop.index0 }}_type" value="{{ step.type }}">
+                        <input type="hidden" name="step_{{ loop.index0 }}_delay_days" value="{{ step.delay_days }}">
+                        <input type="hidden" name="step_{{ loop.index0 }}_delay_hours" value="{{ step.delay_hours }}">
+                        {% if step.template_id %}<input type="hidden" name="step_{{ loop.index0 }}_template_id" value="{{ step.template_id }}">{% endif %}
+                        <button type="button" class="btn btn-ghost btn-icon remove-step" onclick="removeStep(this)">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                        </button>
+                    </div>
+                </div>
+                {% endfor %}
+            {% endif %}
+        </div>
+
+        <!-- Add step button -->
+        <div class="mt-md">
+            <button type="button" class="add-step-btn" onclick="showStepPicker()">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                Add step
+            </button>
+        </div>
+
+        <!-- Step picker (hidden by default) -->
+        <div id="stepPicker" class="step-type-picker" style="display:none">
+            <div class="step-type-option" onclick="addStep('visit')">
+                <div class="step-type-icon step-icon visit">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                </div>
+                Visit profile
+            </div>
+            <div class="step-type-option" onclick="addStep('connect')">
+                <div class="step-type-icon step-icon connect">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+                </div>
+                Send connection
+            </div>
+            <div class="step-type-option" onclick="addStep('message')">
+                <div class="step-type-icon step-icon message">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                </div>
+                Send message
+            </div>
+            <div class="step-type-option" onclick="addStep('wait')">
+                <div class="step-type-icon step-icon wait">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                </div>
+                Wait / Delay
+            </div>
+        </div>
+
+        <!-- Config panel for new step (hidden) -->
+        <div id="stepConfig" class="card mt-md" style="display:none">
+            <h4 id="stepConfigTitle" style="margin-bottom:12px"></h4>
+            <div id="stepConfigFields"></div>
+            <div class="flex-gap mt-md">
+                <button type="button" class="btn btn-primary btn-sm" onclick="confirmStep()">Add to pipeline</button>
+                <button type="button" class="btn btn-ghost btn-sm" onclick="cancelStep()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <hr class="divider">
+
+    <div class="flex-gap">
+        <button type="submit" class="btn btn-primary btn-lg">
+            {% if campaign %}Save changes{% else %}Create campaign{% endif %}
+        </button>
+        <a href="{{ url_for('campaigns.index') }}" class="btn btn-ghost">Cancel</a>
+    </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const templates = {{ templates_json | tojson }};
+let stepCount = document.querySelectorAll('.pipeline-step-wrap').length;
+let pendingType = null;
+
+const stepLabels = { visit: 'Visit Profile', connect: 'Send Connection', message: 'Send Message', wait: 'Wait / Delay' };
+const stepIcons = {
+    visit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+    connect: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>',
+    message: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>',
+    wait: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>'
+};
+
+function showStepPicker() {
+    document.getElementById('stepPicker').style.display = 'grid';
+}
+
+function addStep(type) {
+    document.getElementById('stepPicker').style.display = 'none';
+    pendingType = type;
+
+    const config = document.getElementById('stepConfig');
+    const title = document.getElementById('stepConfigTitle');
+    const fields = document.getElementById('stepConfigFields');
+
+    title.textContent = stepLabels[type];
+    fields.innerHTML = '';
+
+    if (type === 'wait') {
+        fields.innerHTML = `
+            <div class="form-row">
+                <div class="form-group"><label class="form-label">Days</label><input type="number" id="cfgDays" class="form-input" value="1" min="0"></div>
+                <div class="form-group"><label class="form-label">Hours</label><input type="number" id="cfgHours" class="form-input" value="0" min="0" max="23"></div>
+            </div>`;
+    } else if (type === 'connect' || type === 'message') {
+        let tplType = type === 'connect' ? 'connection_note' : 'message';
+        let opts = templates.filter(t => t.type === tplType).map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+        fields.innerHTML = `
+            <div class="form-group"><label class="form-label">Template (optional)</label>
+                <select id="cfgTemplate" class="form-select"><option value="">None</option>${opts}</select>
+            </div>`;
+    } else {
+        fields.innerHTML = '<p style="color:var(--text-muted);font-size:0.85rem">Visit the prospect\'s profile to increase visibility.</p>';
+    }
+
+    config.style.display = 'block';
+}
+
+function confirmStep() {
+    const container = document.getElementById('stepsContainer');
+    const idx = stepCount;
+
+    let delayDays = 0, delayHours = 0, templateId = '';
+    if (pendingType === 'wait') {
+        delayDays = document.getElementById('cfgDays')?.value || 0;
+        delayHours = document.getElementById('cfgHours')?.value || 0;
+    } else if (pendingType === 'connect' || pendingType === 'message') {
+        templateId = document.getElementById('cfgTemplate')?.value || '';
+    }
+
+    let detail = '';
+    if (pendingType === 'wait') detail = `${delayDays}d ${delayHours}h`;
+    else if (templateId) {
+        const tpl = templates.find(t => t.id == templateId);
+        if (tpl) detail = 'Template: ' + tpl.name;
+    }
+
+    const connector = idx > 0 ? '<div class="pipeline-connector"><span class="connector-arrow"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg></span></div>' : '';
+
+    const html = `
+        <div class="pipeline-step-wrap" data-index="${idx}">
+            ${connector}
+            <div class="pipeline-step">
+                <div class="step-icon ${pendingType}">${stepIcons[pendingType]}</div>
+                <div class="step-content">
+                    <div class="step-name">${stepLabels[pendingType]}${pendingType === 'wait' ? ' ' + delayDays + 'd ' + delayHours + 'h' : ''}</div>
+                    ${detail && pendingType !== 'wait' ? '<div class="step-detail">' + detail + '</div>' : ''}
+                </div>
+                <input type="hidden" name="step_${idx}_type" value="${pendingType}">
+                <input type="hidden" name="step_${idx}_delay_days" value="${delayDays}">
+                <input type="hidden" name="step_${idx}_delay_hours" value="${delayHours}">
+                ${templateId ? '<input type="hidden" name="step_' + idx + '_template_id" value="' + templateId + '">' : ''}
+                <button type="button" class="btn btn-ghost btn-icon remove-step" onclick="removeStep(this)">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+        </div>`;
+
+    container.insertAdjacentHTML('beforeend', html);
+    stepCount++;
+    cancelStep();
+}
+
+function cancelStep() {
+    document.getElementById('stepConfig').style.display = 'none';
+    document.getElementById('stepPicker').style.display = 'none';
+    pendingType = null;
+}
+
+function removeStep(btn) {
+    const wrap = btn.closest('.pipeline-step-wrap');
+    wrap.remove();
+    reindexSteps();
+}
+
+function reindexSteps() {
+    const wraps = document.querySelectorAll('.pipeline-step-wrap');
+    stepCount = wraps.length;
+    wraps.forEach((w, i) => {
+        w.dataset.index = i;
+        w.querySelectorAll('input[type=hidden]').forEach(inp => {
+            inp.name = inp.name.replace(/step_\d+_/, `step_${i}_`);
+        });
+        // Remove connector from first
+        const conn = w.querySelector('.pipeline-connector');
+        if (i === 0 && conn) conn.remove();
+    });
+}
+</script>
+{% endblock %}

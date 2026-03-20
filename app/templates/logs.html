@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Activity — LI Auto{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Activity Log</h1>
+        <p class="subtitle">All automation actions</p>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="card mb-lg" style="padding:14px 18px">
+    <form method="GET" class="flex-gap-lg" style="flex-wrap:wrap">
+        <div class="form-group" style="margin:0;min-width:140px">
+            <select name="action" class="form-select" onchange="this.form.submit()" style="padding:8px 12px;font-size:0.82rem">
+                <option value="">All actions</option>
+                <option value="visit" {{ 'selected' if action_filter == 'visit' }}>Visit</option>
+                <option value="connect" {{ 'selected' if action_filter == 'connect' }}>Connect</option>
+                <option value="message" {{ 'selected' if action_filter == 'message' }}>Message</option>
+                <option value="accept" {{ 'selected' if action_filter == 'accept' }}>Accept</option>
+                <option value="scrape" {{ 'selected' if action_filter == 'scrape' }}>Scrape</option>
+            </select>
+        </div>
+        <div class="form-group" style="margin:0;min-width:140px">
+            <select name="status" class="form-select" onchange="this.form.submit()" style="padding:8px 12px;font-size:0.82rem">
+                <option value="">All statuses</option>
+                <option value="success" {{ 'selected' if status_filter == 'success' }}>Success</option>
+                <option value="error" {{ 'selected' if status_filter == 'error' }}>Error</option>
+            </select>
+        </div>
+    </form>
+</div>
+
+{% if logs.items %}
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr><th>Time</th><th>Action</th><th>Target</th><th>Status</th><th>Detail</th></tr>
+        </thead>
+        <tbody>
+            {% for log in logs.items %}
+            <tr>
+                <td style="white-space:nowrap">{{ log.created_at.strftime('%m/%d %H:%M:%S') }}</td>
+                <td><span class="log-action {{ log.action }}">{{ log.action }}</span></td>
+                <td>
+                    {% if log.target_name %}{{ log.target_name }}{% endif %}
+                    {% if log.target_url %}<br><a href="{{ log.target_url }}" target="_blank" style="font-size:0.75rem;color:var(--text-muted)">{{ log.target_url[:45] }}...</a>{% endif %}
+                </td>
+                <td><span class="badge badge-{{ log.status }}">{{ log.status }}</span></td>
+                <td style="font-size:0.78rem;color:var(--text-muted);max-width:200px;overflow:hidden;text-overflow:ellipsis">{{ log.detail or '' }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{% if logs.pages > 1 %}
+<div class="pagination">
+    {% if logs.has_prev %}
+    <a href="?page={{ logs.prev_num }}&action={{ action_filter }}&status={{ status_filter }}">Prev</a>
+    {% endif %}
+    {% for p in logs.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+        {% if p %}
+            {% if p == logs.page %}
+            <span class="current">{{ p }}</span>
+            {% else %}
+            <a href="?page={{ p }}&action={{ action_filter }}&status={{ status_filter }}">{{ p }}</a>
+            {% endif %}
+        {% else %}
+        <span>...</span>
+        {% endif %}
+    {% endfor %}
+    {% if logs.has_next %}
+    <a href="?page={{ logs.next_num }}&action={{ action_filter }}&status={{ status_filter }}">Next</a>
+    {% endif %}
+</div>
+{% endif %}
+
+{% else %}
+<div class="empty-state">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+    <h3>No activity yet</h3>
+    <p>Start a campaign to see automation logs here.</p>
+</div>
+{% endif %}
+{% endblock %}

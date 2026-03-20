@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}{{ list.name }} — LI Auto{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>{{ list.name }}</h1>
+        <p class="subtitle">{{ list.count }} prospect{{ 's' if list.count != 1 else '' }}{% if list.description %} — {{ list.description }}{% endif %}</p>
+    </div>
+    <div class="action-bar">
+        <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('addModal').classList.add('show')">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Add prospect
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('uploadModal').classList.add('show')">Upload CSV</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('scrapeModal').classList.add('show')">Scrape from LinkedIn</button>
+        <form method="POST" action="{{ url_for('prospects.delete_list', list_id=list.id) }}" onsubmit="return confirm('Delete this list and all prospects?')">
+            <button type="submit" class="btn btn-danger btn-sm">Delete list</button>
+        </form>
+    </div>
+</div>
+
+{% if prospects.items %}
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr><th>Name</th><th>Title</th><th>Company</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody>
+            {% for p in prospects.items %}
+            <tr>
+                <td><a href="{{ p.linkedin_url }}" target="_blank">{{ p.full_name }}</a></td>
+                <td>{{ p.title or '-' }}</td>
+                <td>{{ p.company or '-' }}</td>
+                <td><span class="badge badge-{{ p.status }}">{{ p.status }}</span></td>
+                <td>
+                    <form method="POST" action="{{ url_for('prospects.delete_prospect', prospect_id=p.id) }}">
+                        <button type="submit" class="btn btn-ghost btn-icon btn-sm">
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                        </button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{% if prospects.pages > 1 %}
+<div class="pagination">
+    {% if prospects.has_prev %}
+    <a href="?page={{ prospects.prev_num }}">Prev</a>
+    {% endif %}
+    {% for p in prospects.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+        {% if p %}
+            {% if p == prospects.page %}
+            <span class="current">{{ p }}</span>
+            {% else %}
+            <a href="?page={{ p }}">{{ p }}</a>
+            {% endif %}
+        {% else %}
+        <span>...</span>
+        {% endif %}
+    {% endfor %}
+    {% if prospects.has_next %}
+    <a href="?page={{ prospects.next_num }}">Next</a>
+    {% endif %}
+</div>
+{% endif %}
+
+{% else %}
+<div class="empty-state">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+    <h3>No prospects yet</h3>
+    <p>Add prospects manually, upload a CSV, or scrape from LinkedIn search.</p>
+</div>
+{% endif %}
+
+<!-- Add prospect modal -->
+<div class="modal-overlay" id="addModal">
+    <div class="modal">
+        <h2>Add prospect</h2>
+        <form method="POST" action="{{ url_for('prospects.add_prospect', list_id=list.id) }}">
+            <div class="form-group">
+                <label class="form-label">LinkedIn URL</label>
+                <input type="url" name="linkedin_url" class="form-input" required placeholder="https://www.linkedin.com/in/...">
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">First name</label>
+                    <input type="text" name="first_name" class="form-input">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Last name</label>
+                    <input type="text" name="last_name" class="form-input">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">Company</label>
+                    <input type="text" name="company" class="form-input">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Title</label>
+                    <input type="text" name="title" class="form-input">
+                </div>
+            </div>
+            <div class="flex-gap mt-md">
+                <button type="submit" class="btn btn-primary">Add</button>
+                <button type="button" class="btn btn-ghost" onclick="this.closest('.modal-overlay').classList.remove('show')">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Upload CSV modal -->
+<div class="modal-overlay" id="uploadModal">
+    <div class="modal">
+        <h2>Upload CSV</h2>
+        <form method="POST" action="{{ url_for('prospects.upload_csv', list_id=list.id) }}" enctype="multipart/form-data">
+            <p class="form-hint mb-md">CSV columns: <code>linkedin_url</code>, <code>first_name</code>, <code>last_name</code>, <code>company</code>, <code>title</code>, <code>email</code></p>
+            <div class="form-group">
+                <input type="file" name="csv_file" class="form-input" accept=".csv" required>
+            </div>
+            <div class="flex-gap mt-md">
+                <button type="submit" class="btn btn-primary">Upload</button>
+                <button type="button" class="btn btn-ghost" onclick="this.closest('.modal-overlay').classList.remove('show')">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Scrape modal -->
+<div class="modal-overlay" id="scrapeModal">
+    <div class="modal">
+        <h2>Scrape from LinkedIn</h2>
+        <form method="POST" action="{{ url_for('prospects.scrape_from_url', list_id=list.id) }}">
+            <div class="form-group">
+                <label class="form-label">LinkedIn search URL</label>
+                <input type="url" name="search_url" class="form-input" required placeholder="https://www.linkedin.com/search/results/people/?keywords=...">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Max pages to scrape</label>
+                <input type="number" name="max_pages" class="form-input" value="5" min="1" max="20">
+            </div>
+            <div class="flex-gap mt-md">
+                <button type="submit" class="btn btn-primary">Start scraping</button>
+                <button type="button" class="btn btn-ghost" onclick="this.closest('.modal-overlay').classList.remove('show')">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('.modal-overlay').forEach(m => {
+    m.addEventListener('click', e => { if (e.target === m) m.classList.remove('show'); });
+});
+</script>
+{% endblock %}

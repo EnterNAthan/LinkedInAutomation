@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Settings — LI Auto{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Settings</h1>
+        <p class="subtitle">Configure limits, delays, and safety parameters</p>
+    </div>
+</div>
+
+<form method="POST" action="{{ url_for('settings.save') }}">
+    <div class="settings-grid">
+        <!-- Daily limits -->
+        <div class="settings-section">
+            <h3>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--orange-400)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                Daily Limits
+            </h3>
+            {% for s in settings[:3] %}
+            <div class="form-group">
+                <label class="form-label">{{ s.label }}</label>
+                <input type="{{ s.type }}" name="{{ s.key }}" value="{{ s.value }}" class="form-input" min="0">
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Delays -->
+        <div class="settings-section">
+            <h3>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--blue-500)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                Delays
+            </h3>
+            {% for s in settings[3:7] %}
+            <div class="form-group">
+                <label class="form-label">{{ s.label }}</label>
+                <input type="{{ s.type }}" name="{{ s.key }}" value="{{ s.value }}" class="form-input" min="0">
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Schedule -->
+        <div class="settings-section">
+            <h3>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--green-400)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                Schedule
+            </h3>
+            {% for s in settings[7:] %}
+            <div class="form-group">
+                <label class="form-label">{{ s.label }}</label>
+                <input type="{{ s.type }}" name="{{ s.key }}" value="{{ s.value }}" class="form-input" min="0">
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="mt-lg">
+        <button type="submit" class="btn btn-primary btn-lg">Save settings</button>
+    </div>
+</form>
+{% endblock %}
