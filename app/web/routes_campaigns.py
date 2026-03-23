@@ -57,11 +57,13 @@ def detail(campaign_id):
 
     enrollments = campaign.enrollments.join(CampaignProspect.prospect).all()
     steps = campaign.steps.order_by(CampaignStep.order).all()
+    lists = ProspectList.query.order_by(ProspectList.created_at.desc()).all()
     return render_template(
         "campaign_detail.html",
         campaign=campaign,
         enrollments=enrollments,
         steps=steps,
+        lists=lists,
     )
 
 
@@ -160,6 +162,66 @@ def delete(campaign_id):
         db.session.commit()
         flash("Campaign deleted", "success")
     return redirect(url_for("campaigns.index"))
+
+
+@campaigns_bp.route("/<int:campaign_id>/add-list", methods=["POST"])
+def add_list(campaign_id):
+    campaign = db.session.get(Campaign, campaign_id)
+    if not campaign:
+        flash("Campaign not found", "error")
+        return redirect(url_for("campaigns.index"))
+
+    list_id = request.form.get("list_id")
+    if not list_id:
+        flash("No list selected", "error")
+        return redirect(url_for("campaigns.detail", campaign_id=campaign_id))
+
+    prospect_list = db.session.get(ProspectList, int(list_id))
+    if not prospect_list:
+        flash("List not found", "error")
+        return redirect(url_for("campaigns.detail", campaign_id=campaign_id))
+
+    existing_ids = {cp.prospect_id for cp in campaign.enrollments.all()}
+    added = 0
+    for prospect in prospect_list.prospects.all():
+        if prospect.id not in existing_ids:
+            cp = CampaignProspect(
+                campaign_id=campaign.id,
+                prospect_id=prospect.id,
+                current_step=0,
+                status="active",
+                next_action_at=datetime.utcnow(),
+            )
+            db.session.add(cp)
+            added += 1
+
+    db.session.commit()
+    flash(f"{added} prospect(s) added from '{prospect_list.name}'", "success")
+    return redirect(url_for("campaigns.detail", campaign_id=campaign_id))
+
+
+@campaigns_bp.route("/<int:campaign_id>/reset-errors", methods=["POST"])
+def reset_errors(campaign_id):
+    campaign = db.session.get(Campaign, campaign_id)
+    if not campaign:
+        flash("Campaign not found", "error")
+        return redirect(url_for("campaigns.index"))
+
+    advance = request.form.get("advance") == "1"
+    error_enrollments = CampaignProspect.query.filter_by(
+        campaign_id=campaign.id, status="error"
+    ).all()
+
+    for e in error_enrollments:
+        e.status = "active"
+        e.next_action_at = datetime.utcnow()
+        if advance:
+            e.current_step += 1
+
+    db.session.commit()
+    action = "advanced to next step" if advance else "reset"
+    flash(f"{len(error_enrollments)} prospect(s) {action}", "success")
+    return redirect(url_for("campaigns.detail", campaign_id=campaign_id))
 
 
 @campaigns_bp.route("/api/<int:campaign_id>/stats")

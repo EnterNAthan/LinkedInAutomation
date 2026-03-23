@@ -50,19 +50,19 @@
     </div>
     <div class="stat-card">
         <div class="stat-info">
-            <div class="stat-value" style="color:var(--green-400)">{{ s.completed }}</div>
+            <div class="stat-value" style="color:var(--green-500)">{{ s.completed }}</div>
             <div class="stat-label">Completed</div>
         </div>
     </div>
     <div class="stat-card">
         <div class="stat-info">
-            <div class="stat-value" style="color:var(--orange-400)">{{ s.active + s.waiting }}</div>
+            <div class="stat-value" style="color:var(--violet-600)">{{ s.active + s.waiting }}</div>
             <div class="stat-label">In progress</div>
         </div>
     </div>
     <div class="stat-card">
         <div class="stat-info">
-            <div class="stat-value" style="color:var(--red-400)">{{ s.error }}</div>
+            <div class="stat-value" style="color:var(--red-500)">{{ s.error }}</div>
             <div class="stat-label">Errors</div>
         </div>
     </div>
@@ -104,6 +104,37 @@
     {% endfor %}
 </div>
 {% endif %}
+
+<!-- Add list + Reset errors -->
+<div class="card mb-lg" style="display:flex; gap:1rem; align-items:flex-end; flex-wrap:wrap; padding:1rem 1.25rem">
+    <form method="POST" action="{{ url_for('campaigns.add_list', campaign_id=campaign.id) }}" style="display:flex; gap:0.5rem; align-items:flex-end; flex:1; min-width:280px">
+        <div class="form-group" style="flex:1; margin:0">
+            <label class="form-label" style="margin-bottom:4px">Add prospects from another list</label>
+            <select name="list_id" class="form-select" required>
+                <option value="">Select a list...</option>
+                {% for l in lists %}
+                <option value="{{ l.id }}">{{ l.name }} ({{ l.count }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">Add</button>
+    </form>
+    {% if s.error > 0 %}
+    <div style="display:flex; gap:0.5rem; align-items:center">
+        <form method="POST" action="{{ url_for('campaigns.reset_errors', campaign_id=campaign.id) }}">
+            <button type="submit" class="btn btn-secondary btn-sm" title="Retry same step for {{ s.error }} prospect(s)">
+                Retry {{ s.error }} error(s)
+            </button>
+        </form>
+        <form method="POST" action="{{ url_for('campaigns.reset_errors', campaign_id=campaign.id) }}">
+            <input type="hidden" name="advance" value="1">
+            <button type="submit" class="btn btn-primary btn-sm" title="Skip failed step and advance {{ s.error }} prospect(s) to next step">
+                Skip & advance {{ s.error }}
+            </button>
+        </form>
+    </div>
+    {% endif %}
+</div>
 
 <!-- Enrollments table -->
 <div class="card-header mb-md">

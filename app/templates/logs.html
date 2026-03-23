@@ -48,7 +48,7 @@
                     {% if log.target_url %}<br><a href="{{ log.target_url }}" target="_blank" style="font-size:0.75rem;color:var(--text-muted)">{{ log.target_url[:45] }}...</a>{% endif %}
                 </td>
                 <td><span class="badge badge-{{ log.status }}">{{ log.status }}</span></td>
-                <td style="font-size:0.78rem;color:var(--text-muted);max-width:200px;overflow:hidden;text-overflow:ellipsis">{{ log.detail or '' }}</td>
+                <td style="font-size:0.78rem;color:var(--gray-400);max-width:200px;overflow:hidden;text-overflow:ellipsis">{{ log.detail or '' }}</td>
             </tr>
             {% endfor %}
         </tbody>

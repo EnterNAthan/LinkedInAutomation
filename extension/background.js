@@ -5,8 +5,13 @@ const BACKEND_URL = "ws://localhost:5000/ws/extension";
 const RECONNECT_DELAY = 5000;
 
 let ws = null;
-let linkedinTabId = null;
 let isConnected = false;
+
+// Two independent tabs: one for pipeline actions, one for scrape/accept
+const tabIds = {
+  pipeline: null,
+  scrape: null,
+};
 
 // --- WebSocket connection ---
 function connectWS() {
@@ -60,9 +65,19 @@ function handleBackendMessage(msg) {
   }
 }
 
+/**
+ * Determine which tab role a task should use.
+ * Pipeline actions (visit, connect, message) use the "pipeline" tab.
+ * Scrape and accept use the "scrape" tab so they don't interfere.
+ */
+function getTabRole(action) {
+  return action === "scrape" || action === "accept" ? "scrape" : "pipeline";
+}
+
 async function executeTask(task) {
-  // Find or create a LinkedIn tab
-  const tab = await getLinkedInTab();
+  const role = getTabRole(task.action);
+  const tab = await getOrCreateTab(role);
+
   if (!tab) {
     sendToBackend({
       type: "task_result",
@@ -73,16 +88,15 @@ async function executeTask(task) {
     return;
   }
 
-  linkedinTabId = tab.id;
-
   // Navigate the tab to the target URL BEFORE messaging the content script.
-  // Content scripts are destroyed on navigation, so we must navigate first,
-  // wait for the new page (and its fresh content script) to load, then send the task.
   const ACCEPT_URL = "https://www.linkedin.com/mynetwork/invitation-manager/";
-  const targetUrl = task.payload.url || task.payload.search_url
-    || (task.action === "accept" ? ACCEPT_URL : null);
+  const targetUrl =
+    task.payload.url ||
+    task.payload.search_url ||
+    (task.action === "accept" ? ACCEPT_URL : null);
+
   if (targetUrl) {
-    await chrome.tabs.update(tab.id, { url: targetUrl, active: true });
+    await chrome.tabs.update(tab.id, { url: targetUrl, active: false });
     await waitForTabLoad(tab.id);
     // Extra delay for content script injection + LinkedIn SPA hydration
     await new Promise((r) => setTimeout(r, 3000));
@@ -121,31 +135,43 @@ function waitForTabLoad(tabId) {
   });
 }
 
-async function getLinkedInTab() {
-  // Try existing tab first
-  if (linkedinTabId) {
+/**
+ * Get or create a LinkedIn tab for the given role ("pipeline" or "scrape").
+ * Each role maintains its own tab so both can operate in parallel.
+ */
+async function getOrCreateTab(role) {
+  // Try existing cached tab
+  const cachedId = tabIds[role];
+  if (cachedId) {
     try {
-      const tab = await chrome.tabs.get(linkedinTabId);
+      const tab = await chrome.tabs.get(cachedId);
       if (tab && tab.url && tab.url.includes("linkedin.com")) {
-        await chrome.tabs.update(tab.id, { active: true });
         return tab;
       }
     } catch (e) {
-      linkedinTabId = null;
+      // Tab was closed or invalid
+      tabIds[role] = null;
     }
   }
 
-  // Search for any LinkedIn tab
+  // Search for any LinkedIn tab not already claimed by the other role
+  const otherRole = role === "pipeline" ? "scrape" : "pipeline";
+  const otherTabId = tabIds[otherRole];
   const tabs = await chrome.tabs.query({ url: "https://www.linkedin.com/*" });
-  if (tabs.length > 0) {
-    linkedinTabId = tabs[0].id;
-    return tabs[0];
+
+  for (const tab of tabs) {
+    if (tab.id !== otherTabId) {
+      tabIds[role] = tab.id;
+      return tab;
+    }
   }
 
   // Open new tab
-  const tab = await chrome.tabs.create({ url: "https://www.linkedin.com/feed/", active: false });
-  linkedinTabId = tab.id;
-  // Wait for tab to load
+  const tab = await chrome.tabs.create({
+    url: "https://www.linkedin.com/feed/",
+    active: false,
+  });
+  tabIds[role] = tab.id;
   await new Promise((resolve) => {
     const listener = (tabId, info) => {
       if (tabId === tab.id && info.status === "complete") {
@@ -167,7 +193,11 @@ function updateBadge(text, color) {
 // --- Status for popup ---
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === "get_status") {
-    sendResponse({ connected: isConnected, tabId: linkedinTabId });
+    sendResponse({
+      connected: isConnected,
+      pipelineTabId: tabIds.pipeline,
+      scrapeTabId: tabIds.scrape,
+    });
     return true;
   }
   if (msg.type === "task_result_from_content") {

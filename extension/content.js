@@ -2,12 +2,32 @@
 // Executes automation tasks with human-like behavior
 
 // ============================================================
+// VISIBILITY OVERRIDE — Make LinkedIn think tab is always active
+// This allows automation to run in a background tab.
+// ============================================================
+Object.defineProperty(document, "visibilityState", { get: () => "visible" });
+Object.defineProperty(document, "hidden", { get: () => false });
+document.addEventListener("visibilitychange", (e) => e.stopImmediatePropagation(), true);
+
+// ============================================================
 // SELECTORS — Update these when LinkedIn changes its DOM
 // ============================================================
 const SEL = {
-  // Profile page
-  profileName: "h1.text-heading-xlarge",
-  profileTitle: "div.text-body-medium",
+  // Profile page (multiple selectors — LinkedIn changes its DOM frequently)
+  profileName: [
+    "h1.text-heading-xlarge",
+    "h1.inline.t-24.v-align-middle.break-words",
+    "h1.text-heading-xlarge.inline.t-24",
+    ".pv-text-details__left-panel h1",
+    "section.pv-top-card h1",
+    ".ph5 h1",
+    "h1",
+  ],
+  profileTitle: [
+    "div.text-body-medium",
+    "div.text-body-medium.break-words",
+    ".pv-text-details__left-panel .text-body-medium",
+  ],
   connectButton: "button.pv-s-profile-actions--connect",
   moreButton: "button.artdeco-dropdown__trigger.pv-s-profile-actions__overflow-toggle",
   dropdownItems: "div.artdeco-dropdown__item",
@@ -138,6 +158,39 @@ function waitForElement(selector, timeout = 10000) {
   });
 }
 
+/**
+ * Like waitForElement but accepts an array of selectors.
+ * Resolves as soon as ANY selector matches.
+ */
+function waitForAnyElement(selectors, timeout = 10000) {
+  if (typeof selectors === "string") return waitForElement(selectors, timeout);
+
+  return new Promise((resolve, reject) => {
+    // Check if any selector already matches
+    for (const sel of selectors) {
+      const el = document.querySelector(sel);
+      if (el) return resolve(el);
+    }
+
+    const observer = new MutationObserver(() => {
+      for (const sel of selectors) {
+        const el = document.querySelector(sel);
+        if (el) {
+          observer.disconnect();
+          resolve(el);
+          return;
+        }
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    setTimeout(() => {
+      observer.disconnect();
+      reject(new Error(`No element found for selectors: ${selectors.join(", ")}`));
+    }, timeout);
+  });
+}
+
 function safeClick(el) {
   el.scrollIntoView({ behavior: "smooth", block: "center" });
   return sleep(rand(300, 800)).then(() => {
@@ -151,10 +204,16 @@ function safeClick(el) {
 
 async function visitProfile(payload) {
   // Navigation is handled by background.js — we're already on the profile page
-  await waitForElement(SEL.profileName, 15000);
-  await humanDelay(2, 4);
+  // The visit succeeds as long as the page loaded — scraping the name is a bonus
+  let name = "Unknown";
+  try {
+    await waitForAnyElement(SEL.profileName, 15000);
+    name = queryFirst(document, SEL.profileName)?.textContent?.trim() || "Unknown";
+  } catch (e) {
+    console.warn("[LI Auto] Could not find profile name, continuing anyway:", e.message);
+  }
 
-  const name = document.querySelector(SEL.profileName)?.textContent?.trim() || "Unknown";
+  await humanDelay(2, 4);
   await smoothScroll(800);
   await humanDelay(3, 8);
   await smoothScroll(600);
@@ -165,10 +224,10 @@ async function visitProfile(payload) {
 
 async function sendConnection(payload) {
   // Navigation is handled by background.js — we're already on the profile page
-  await waitForElement(SEL.profileName, 15000);
+  await waitForAnyElement(SEL.profileName, 15000);
   await humanDelay(2, 4);
 
-  const name = document.querySelector(SEL.profileName)?.textContent?.trim() || "Unknown";
+  const name = queryFirst(document, SEL.profileName)?.textContent?.trim() || "Unknown";
 
   // Try direct connect button
   let connectBtn = document.querySelector(SEL.connectButton);
@@ -234,10 +293,10 @@ async function sendConnection(payload) {
 
 async function sendMessage(payload) {
   // Navigation is handled by background.js — we're already on the profile page
-  await waitForElement(SEL.profileName, 15000);
+  await waitForAnyElement(SEL.profileName, 15000);
   await humanDelay(2, 4);
 
-  const name = document.querySelector(SEL.profileName)?.textContent?.trim() || "Unknown";
+  const name = queryFirst(document, SEL.profileName)?.textContent?.trim() || "Unknown";
 
   // Click message button
   let msgBtn = document.querySelector(SEL.messageButton);

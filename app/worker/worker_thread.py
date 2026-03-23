@@ -18,18 +18,26 @@ logger = logging.getLogger(__name__)
 class AutomationWorker:
     def __init__(self, app):
         self.app = app
-        self._thread = None
+        self._pipeline_thread = None
+        self._queue_thread = None
         self._stop_event = threading.Event()
         self._action_count = 0
 
     def start(self):
-        if self._thread and self._thread.is_alive():
+        if self._pipeline_thread and self._pipeline_thread.is_alive():
             logger.warning("Worker already running")
             return
         self._stop_event.clear()
-        self._thread = threading.Thread(target=self._run, daemon=True, name="AutomationWorker")
-        self._thread.start()
-        logger.info("Automation worker started")
+
+        self._pipeline_thread = threading.Thread(
+            target=self._run_pipeline, daemon=True, name="PipelineWorker"
+        )
+        self._queue_thread = threading.Thread(
+            target=self._run_queue, daemon=True, name="QueueWorker"
+        )
+        self._pipeline_thread.start()
+        self._queue_thread.start()
+        logger.info("Automation worker started (pipeline + queue threads)")
 
     def stop(self):
         self._stop_event.set()
@@ -37,9 +45,13 @@ class AutomationWorker:
 
     @property
     def is_running(self):
-        return self._thread is not None and self._thread.is_alive()
+        return (
+            (self._pipeline_thread is not None and self._pipeline_thread.is_alive())
+            or (self._queue_thread is not None and self._queue_thread.is_alive())
+        )
 
-    def _run(self):
+    def _run_pipeline(self):
+        """Thread 1: processes pipeline campaigns only."""
         with self.app.app_context():
             while not self._stop_event.is_set():
                 # Quiet hours
@@ -51,17 +63,18 @@ class AutomationWorker:
                     time.sleep(60)
                     continue
 
-                # Check for manual tasks in queue first
-                task = task_queue.get(timeout=0)
-                if task:
-                    self._handle_queue_task(task)
-                    task_queue.task_done()
-                    continue
-
-                # Process pipeline campaigns
                 processed = self._process_next_pipeline_action()
                 if not processed:
                     time.sleep(5)
+
+    def _run_queue(self):
+        """Thread 2: processes manual tasks (scrape, accept) from the queue."""
+        with self.app.app_context():
+            while not self._stop_event.is_set():
+                task = task_queue.get(timeout=1)
+                if task:
+                    self._handle_queue_task(task)
+                    task_queue.task_done()
 
     def _handle_queue_task(self, task):
         """Handle manually enqueued tasks (scrape, accept)."""

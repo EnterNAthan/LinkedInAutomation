@@ -13,8 +13,10 @@ sock = Sock()
 # Shared state: the active WebSocket connection to the extension
 _ext_ws = None
 _ext_lock = threading.Lock()
-_response_event = threading.Event()
-_response_data = None
+
+# Pending tasks: task_id -> {"event": Event, "data": None}
+_pending = {}
+_pending_lock = threading.Lock()
 
 
 def init_sock(app):
@@ -45,14 +47,19 @@ def extension_ws(ws):
 
 
 def _handle_extension_message(msg):
-    global _response_data
     msg_type = msg.get("type")
 
     if msg_type == "hello":
         logger.info("Extension says hello: %s", msg.get("status"))
     elif msg_type == "task_result":
-        _response_data = msg
-        _response_event.set()
+        task_id = msg.get("task_id")
+        with _pending_lock:
+            entry = _pending.get(task_id)
+        if entry:
+            entry["data"] = msg
+            entry["event"].set()
+        else:
+            logger.warning("Received result for unknown task_id: %s", task_id)
     elif msg_type == "pong":
         pass
     else:
@@ -67,24 +74,36 @@ def is_extension_connected():
 def send_task_to_extension(task_dict, timeout=300):
     """Send a task to the extension and wait for the result.
     Returns the result dict or None on timeout.
+    Thread-safe: multiple callers can wait on different task_ids concurrently.
     """
-    global _response_data
+    task_id = task_dict.get("id", "unknown")
+
     with _ext_lock:
         ws = _ext_ws
 
     if not ws:
         return {"status": "error", "detail": "Extension not connected"}
 
-    _response_event.clear()
-    _response_data = None
+    # Register pending slot for this task
+    entry = {"event": threading.Event(), "data": None}
+    with _pending_lock:
+        _pending[task_id] = entry
 
     try:
         ws.send(json.dumps({"type": "execute_task", "task": task_dict}))
     except Exception as e:
+        with _pending_lock:
+            _pending.pop(task_id, None)
         return {"status": "error", "detail": f"Failed to send to extension: {e}"}
 
-    # Wait for response
-    if _response_event.wait(timeout=timeout):
-        return _response_data
+    # Wait for response routed back by task_id
+    if entry["event"].wait(timeout=timeout):
+        result = entry["data"]
     else:
-        return {"status": "error", "detail": "Extension task timed out"}
+        result = {"status": "error", "detail": "Extension task timed out"}
+
+    # Cleanup
+    with _pending_lock:
+        _pending.pop(task_id, None)
+
+    return result
